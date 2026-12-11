@@ -1,0 +1,263 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Noto Sans Georgian", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-display: "Noto Sans Georgian", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --ilios-navy: #0A0F1A;
+    --ilios-surface: #111827;
+    --ilios-amber: #F59E0B;
+    --ilios-gold: #FBBF24;
+    --ilios-cyan: #38BDF8;
+    --ilios-indigo: #818CF8;
+    --ilios-text: #FFFFFF;
+    --ilios-muted: #94A3B8;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: var(--ilios-navy);
+    color: var(--ilios-text);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
+}
+
+@property --liquid-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes liquid-spin {
+  0% {
+    --liquid-angle: 0deg;
+  }
+  100% {
+    --liquid-angle: 360deg;
+  }
+}
+
+@keyframes liquid-meniscus-flow {
+  0% {
+    transform: translateX(-30%);
+  }
+  50% {
+    transform: translateX(30%);
+  }
+  100% {
+    transform: translateX(-30%);
+  }
+}
+
+/* Refined Architectural Dark Mode + Glassmorphism input dock */
+.liquid-shell {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  border-radius: 22px;
+  animation: liquid-spin 16s linear infinite;
+  background:
+    radial-gradient(
+      260px circle at var(--mx) var(--my),
+      rgba(255, 255, 255, 0.065) 0%,
+      rgba(251, 191, 36, 0.055) 42%,
+      rgba(56, 189, 248, 0.035) 70%,
+      transparent 86%
+    ),
+    linear-gradient(
+      152deg,
+      rgba(17, 24, 39, 0.78) 0%,
+      rgba(10, 15, 26, 0.88) 58%,
+      rgba(17, 24, 39, 0.8) 100%
+    );
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 24px 56px -14px rgba(2, 5, 12, 0.92),
+    0 0 26px -14px rgba(245, 158, 11, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  transition:
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.liquid-shell:focus-within,
+.liquid-shell[data-active="true"] {
+  border-color: rgba(251, 191, 36, 0.42);
+  box-shadow:
+    0 28px 64px -12px rgba(2, 5, 12, 0.95),
+    0 0 32px -8px rgba(245, 158, 11, 0.32),
+    0 0 42px -12px rgba(56, 189, 248, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  transform: translateY(-1px);
+}
+
+.liquid-shell[data-pulse="true"] {
+  border-color: rgba(251, 191, 36, 0.52);
+  box-shadow:
+    0 28px 64px -12px rgba(2, 5, 12, 0.95),
+    0 0 36px -6px rgba(251, 191, 36, 0.4),
+    0 0 46px -10px rgba(129, 140, 248, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.44);
+}
+
+/* Precision architectural edge catch */
+.liquid-shell::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--liquid-angle),
+    rgba(251, 191, 36, 0.46) 0deg,
+    rgba(255, 255, 255, 0.32) 70deg,
+    rgba(56, 189, 248, 0.3) 145deg,
+    rgba(129, 140, 248, 0.26) 215deg,
+    rgba(255, 255, 255, 0.24) 285deg,
+    rgba(245, 158, 11, 0.44) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.62;
+}
+
+.liquid-meniscus-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.5) 26%,
+    rgba(251, 191, 36, 0.68) 52%,
+    rgba(56, 189, 248, 0.42) 78%,
+    transparent 100%
+  );
+  animation: liquid-meniscus-flow 10s ease-in-out infinite;
+}
+
+.liquid-glow-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 28px;
+  background: conic-gradient(
+    from var(--liquid-angle),
+    rgba(245, 158, 11, 0.12),
+    rgba(56, 189, 248, 0.09),
+    rgba(129, 140, 248, 0.08),
+    rgba(251, 191, 36, 0.1)
+  );
+  filter: blur(18px);
+  opacity: 0.42;
+  pointer-events: none;
+  animation: liquid-spin 16s linear infinite;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.liquid-wrapper[data-active="true"] .liquid-glow-halo {
+  opacity: 0.68;
+}
+
+/* ILIOS warm solar send button */
+.liquid-send-orb {
+  position: relative;
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.86) 0%, transparent 44%),
+    linear-gradient(135deg, #fef3c7 0%, #fbbf24 52%, #f59e0b 100%);
+  box-shadow:
+    0 0 18px -3px rgba(245, 158, 11, 0.46),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 2px rgba(10, 15, 26, 0.28);
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.liquid-send-orb:hover:not(:disabled) {
+  box-shadow:
+    0 0 24px -1px rgba(251, 191, 36, 0.68),
+    inset 0 1px 2px rgba(255, 255, 255, 0.98);
+}
+
+/* Georgian-calibrated display headline: balanced letter-spacing so Mkhedruli glyphs breathe cleanly */
+.greeting-title {
+  font-family: var(--font-display);
+  letter-spacing: 0.005em;
+  line-height: 1.32;
+  text-shadow:
+    0 2px 24px rgba(245, 158, 11, 0.16),
+    0 4px 18px rgba(10, 15, 26, 0.9);
+  text-wrap: balance;
+}
+
+/* Refined Georgian body & chat prose optical rhythm */
+.ka-prose {
+  letter-spacing: 0.004em;
+  line-height: 1.62;
+}
+
+.liquid-chat-panel {
+  background: linear-gradient(
+    152deg,
+    rgba(17, 24, 39, 0.76) 0%,
+    rgba(10, 15, 26, 0.84) 100%
+  );
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 24px 56px -14px rgba(2, 5, 12, 0.9),
+    0 0 26px -12px rgba(245, 158, 11, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.architectural-glass-modal {
+  background: linear-gradient(
+    150deg,
+    rgba(17, 24, 39, 0.88) 0%,
+    rgba(10, 15, 26, 0.94) 100%
+  );
+  backdrop-filter: blur(32px) saturate(165%);
+  -webkit-backdrop-filter: blur(32px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 32px 80px -16px rgba(2, 4, 10, 0.95),
+    0 0 40px -14px rgba(245, 158, 11, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.chat-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.chat-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-shell,
+  .liquid-glow-halo,
+  .liquid-meniscus-line {
+    animation: none;
+    transition: none;
+  }
+}

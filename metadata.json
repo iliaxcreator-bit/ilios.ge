@@ -1,0 +1,6 @@
+{
+  "name": "KINETA — Interactive Marketing Agency",
+  "description": "Step into our office, take a seat, and talk directly with our creative strategist powered by conversational AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
