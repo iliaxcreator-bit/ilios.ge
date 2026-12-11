@@ -92,9 +92,10 @@ export function resolvePlaylistSrc(
 }
 
 /**
- * Stage step -1 represents the one-time entry ("taking a seat") clip.
- * Once it completes, the stage transitions to step 0 of the varied idle loop
- * and never returns to -1.
+ * Negative stage steps represent one-time intro clips played in order before
+ * entering the idle loop (e.g. -2 -> -1 -> 0, or -1 -> 0 for a single intro).
+ * Once step -1 completes, the stage transitions to step 0 of the varied idle loop
+ * and never returns to negative steps.
  */
 export function resolveNextStageStep(
   currentStep: number,
@@ -103,19 +104,34 @@ export function resolveNextStageStep(
   if (!Number.isInteger(idlePlaylistLength) || idlePlaylistLength <= 0) {
     return 0;
   }
-  if (currentStep < 0) {
+  const truncated = Math.trunc(currentStep);
+  if (truncated < -1) {
+    return truncated + 1;
+  }
+  if (truncated === -1) {
     return 0;
   }
-  return resolveNextPlaylistStep(currentStep, idlePlaylistLength);
+  return resolveNextPlaylistStep(truncated, idlePlaylistLength);
 }
 
 export function resolveStageStepSrc(
   step: number,
-  introSrc: string,
+  introSrc: string | readonly string[],
   idlePlaylist: readonly string[]
 ): string {
-  if (step < 0) {
-    return introSrc;
+  const truncated = Math.trunc(step);
+  if (truncated < 0) {
+    if (typeof introSrc === 'string') {
+      return introSrc;
+    }
+    if (introSrc.length === 0) {
+      return resolvePlaylistSrc(idlePlaylist, 0);
+    }
+    const introIndex = Math.min(
+      introSrc.length - 1,
+      Math.max(0, introSrc.length + truncated)
+    );
+    return introSrc[introIndex];
   }
-  return resolvePlaylistSrc(idlePlaylist, step);
+  return resolvePlaylistSrc(idlePlaylist, truncated);
 }

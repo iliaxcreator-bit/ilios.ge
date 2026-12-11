@@ -88,3 +88,22 @@ test('resolveNextStageStep plays intro (-1) once then alternates 2x and 1x idle 
   }
   assert.deepEqual(sequence, [0, 1, 2, 3, 4, 0]);
 });
+
+test('resolveNextStageStep plays multi-clip intro (-2 -> -1) then enters idle loop', () => {
+  const intros = ['entry.mp4', 'greeting.mp4'] as const;
+  const idle = ['a.mp4', 'a.mp4', 'b.mp4', 'a.mp4', 'b.mp4'] as const;
+
+  assert.equal(resolveStageStepSrc(-2, intros, idle), 'entry.mp4');
+
+  const stepGreeting = resolveNextStageStep(-2, idle.length);
+  assert.equal(stepGreeting, -1);
+  assert.equal(resolveStageStepSrc(stepGreeting, intros, idle), 'greeting.mp4');
+
+  const stepIdle0 = resolveNextStageStep(stepGreeting, idle.length);
+  assert.equal(stepIdle0, 0);
+  assert.equal(resolveStageStepSrc(stepIdle0, intros, idle), 'a.mp4');
+
+  const stepIdle1 = resolveNextStageStep(stepIdle0, idle.length);
+  assert.equal(stepIdle1, 1);
+  assert.equal(resolveStageStepSrc(stepIdle1, intros, idle), 'a.mp4');
+});

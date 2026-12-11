@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import { type VideoPhase } from '../utils/chatHelpers';
 import {
   computeCrossfadeAlpha,
@@ -9,10 +15,15 @@ import {
   resolveStageStepSrc,
 } from '../utils/videoLoop';
 
+export interface OfficeVideoStageHandle {
+  toggleGreetingAudio: () => void;
+}
+
 interface OfficeVideoStageProps {
   autostart: boolean;
   altText: string;
   onPhaseChange: (phase: VideoPhase) => void;
+  onAudioStateChange?: (state: { isMuted: boolean; isBlocked: boolean }) => void;
 }
 
 const OFFICE_PHOTO_SRC =
@@ -20,10 +31,20 @@ const OFFICE_PHOTO_SRC =
 
 const CLIP_ENTRY_SIT =
   '/assets/aistudio/__________________________________86b95152_t1.2-3_8bc67045.mp4';
+const CLIP_GREETING_SPEECH =
+  '/assets/aistudio/Georgian_speech_synthesis_config__e1a80ce8_4f40b588.mp4';
 const CLIP_BREATHING =
   '/assets/aistudio/Person_breathing_and_blinking_7da2ca90_93ebc8f7.mp4';
 const CLIP_BLINKING_ALT =
   '/assets/aistudio/Creating_person_blinking_and_bre__8bd1e064_0c04fad6.mp4';
+
+const INTRO_VIDEO_CLIPS = [CLIP_ENTRY_SIT, CLIP_GREETING_SPEECH] as const;
+
+const PHASE_ORDER: Record<VideoPhase, number> = {
+  entering: 0,
+  greeting: 1,
+  ready: 2,
+};
 
 // Varied idle sequence: 2x breathing then alt, then 1x breathing then alt
 const IDLE_VIDEO_PLAYLIST = [
@@ -34,33 +55,77 @@ const IDLE_VIDEO_PLAYLIST = [
   CLIP_BLINKING_ALT,
 ] as const;
 
-export function OfficeVideoStage({
-  autostart,
-  altText,
-  onPhaseChange,
-}: OfficeVideoStageProps) {
+export const OfficeVideoStage = forwardRef<
+  OfficeVideoStageHandle,
+  OfficeVideoStageProps
+>(function OfficeVideoStage(
+  { autostart, altText, onPhaseChange, onAudioStateChange },
+  ref
+) {
+  const initialIntroStep = -INTRO_VIDEO_CLIPS.length;
+
   const videoARef = useRef<HTMLVideoElement | null>(null);
   const videoBRef = useRef<HTMLVideoElement | null>(null);
   const activeIndexRef = useRef<0 | 1>(0);
-  const stageStepRef = useRef<number>(autostart ? 0 : -1);
+  const stageStepRef = useRef<number>(autostart ? 0 : initialIntroStep);
+  const forcedNextStepRef = useRef<number | null>(null);
   const crossfadingRef = useRef(false);
   const rafRef = useRef<number | null>(null);
+  const userMutedRef = useRef(false);
+  const audioBlockedRef = useRef(false);
+  const phaseRef = useRef<VideoPhase>(autostart ? 'ready' : 'entering');
+
+  const onPhaseChangeRef = useRef(onPhaseChange);
+  onPhaseChangeRef.current = onPhaseChange;
+  const onAudioStateChangeRef = useRef(onAudioStateChange);
+  onAudioStateChangeRef.current = onAudioStateChange;
+
+  const triggerReplayRef = useRef<(() => void) | null>(null);
 
   const [isVideoReady, setIsVideoReady] = useState(false);
   const [activeDeck, setActiveDeck] = useState<0 | 1>(0);
-  const [stageStep, setStageStep] = useState<number>(autostart ? 0 : -1);
+  const [stageStep, setStageStep] = useState<number>(
+    autostart ? 0 : initialIntroStep
+  );
   const [loopCount, setLoopCount] = useState(0);
 
+  useImperativeHandle(ref, () => ({
+    toggleGreetingAudio: () => {
+      triggerReplayRef.current?.();
+    },
+  }));
+
   useEffect(() => {
+    const emitPhase = (nextPhase: VideoPhase) => {
+      if (PHASE_ORDER[nextPhase] <= PHASE_ORDER[phaseRef.current]) {
+        return;
+      }
+      phaseRef.current = nextPhase;
+      onPhaseChangeRef.current(nextPhase);
+    };
+
     if (autostart) {
-      onPhaseChange('ready');
+      phaseRef.current = 'ready';
+      onPhaseChangeRef.current('ready');
       return;
     }
-    const timer = window.setTimeout(() => {
-      onPhaseChange('ready');
-    }, 1050);
-    return () => window.clearTimeout(timer);
-  }, [autostart, onPhaseChange]);
+
+    phaseRef.current = 'entering';
+    onPhaseChangeRef.current('entering');
+
+    // Safety fallback only if video playback is prevented completely
+    const greetingFallbackTimer = window.setTimeout(() => {
+      emitPhase('greeting');
+    }, 3400);
+    const readyFallbackTimer = window.setTimeout(() => {
+      emitPhase('ready');
+    }, 7000);
+
+    return () => {
+      window.clearTimeout(greetingFallbackTimer);
+      window.clearTimeout(readyFallbackTimer);
+    };
+  }, [autostart]);
 
   useEffect(() => {
     const videoA = videoARef.current;
@@ -71,6 +136,19 @@ export function OfficeVideoStage({
 
     const decks: [HTMLVideoElement, HTMLVideoElement] = [videoA, videoB];
     let disposed = false;
+
+    const reportAudioState = (isMuted: boolean, isBlocked: boolean) => {
+      audioBlockedRef.current = isBlocked;
+      onAudioStateChangeRef.current?.({ isMuted, isBlocked });
+    };
+
+    const emitPhase = (nextPhase: VideoPhase) => {
+      if (PHASE_ORDER[nextPhase] <= PHASE_ORDER[phaseRef.current]) {
+        return;
+      }
+      phaseRef.current = nextPhase;
+      onPhaseChangeRef.current(nextPhase);
+    };
 
     const assignDeckSrc = (video: HTMLVideoElement, src: string) => {
       if (video.dataset.playlistSrc === src) {
@@ -83,10 +161,10 @@ export function OfficeVideoStage({
     };
 
     const configureInitialDecks = () => {
-      const initialStep = autostart ? 0 : -1;
+      const initialStep = autostart ? 0 : -INTRO_VIDEO_CLIPS.length;
       const firstSrc = resolveStageStepSrc(
         initialStep,
-        CLIP_ENTRY_SIT,
+        INTRO_VIDEO_CLIPS,
         IDLE_VIDEO_PLAYLIST
       );
       const secondStep = resolveNextStageStep(
@@ -95,13 +173,17 @@ export function OfficeVideoStage({
       );
       const secondSrc = resolveStageStepSrc(
         secondStep,
-        CLIP_ENTRY_SIT,
+        INTRO_VIDEO_CLIPS,
         IDLE_VIDEO_PLAYLIST
       );
 
       assignDeckSrc(videoA, firstSrc);
       assignDeckSrc(videoB, secondSrc);
 
+      videoA.muted = true;
+      videoB.muted = true;
+      videoA.volume = 1;
+      videoB.volume = 1;
       videoA.style.opacity = '1';
       videoA.style.zIndex = '1';
       videoB.style.opacity = '0';
@@ -109,16 +191,26 @@ export function OfficeVideoStage({
 
       activeIndexRef.current = 0;
       stageStepRef.current = initialStep;
+      forcedNextStepRef.current = null;
       crossfadingRef.current = false;
     };
 
     configureInitialDecks();
 
-    const safePlay = (video: HTMLVideoElement) => {
+    const safePlay = (video: HTMLVideoElement, allowUnmutedFallback = false) => {
       const playPromise = video.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // Autoplay might be deferred until first user gesture on restricted browsers
+          if (allowUnmutedFallback && !video.muted) {
+            video.muted = true;
+            reportAudioState(true, true);
+            const mutedRetry = video.play();
+            if (mutedRetry && typeof mutedRetry.catch === 'function') {
+              mutedRetry.catch(() => {
+                // Autoplay might be deferred until first user gesture
+              });
+            }
+          }
         });
       }
     };
@@ -127,17 +219,22 @@ export function OfficeVideoStage({
       const outgoing = decks[fromIndex];
       const incoming = decks[toIndex];
 
-      const nextActiveStep = resolveNextStageStep(
-        stageStepRef.current,
-        IDLE_VIDEO_PLAYLIST.length
-      );
+      const nextActiveStep =
+        forcedNextStepRef.current !== null
+          ? forcedNextStepRef.current
+          : resolveNextStageStep(
+              stageStepRef.current,
+              IDLE_VIDEO_PLAYLIST.length
+            );
+      forcedNextStepRef.current = null;
+
       const upcomingStandbyStep = resolveNextStageStep(
         nextActiveStep,
         IDLE_VIDEO_PLAYLIST.length
       );
       const upcomingStandbySrc = resolveStageStepSrc(
         upcomingStandbyStep,
-        CLIP_ENTRY_SIT,
+        INTRO_VIDEO_CLIPS,
         IDLE_VIDEO_PLAYLIST
       );
 
@@ -146,6 +243,7 @@ export function OfficeVideoStage({
       outgoing.style.zIndex = '2';
       incoming.style.zIndex = '1';
 
+      outgoing.muted = true;
       outgoing.pause();
       const srcChanged = assignDeckSrc(outgoing, upcomingStandbySrc);
       if (!srcChanged && outgoing.readyState >= 1) {
@@ -158,11 +256,32 @@ export function OfficeVideoStage({
       setActiveDeck(toIndex);
       setStageStep(nextActiveStep);
       setLoopCount((c) => c + 1);
+
+      if (nextActiveStep === -1) {
+        emitPhase('greeting');
+      } else if (nextActiveStep >= 0) {
+        emitPhase('ready');
+      }
     };
 
-    const startCrossfade = (fromIndex: 0 | 1, toIndex: 0 | 1) => {
+    const startCrossfade = (
+      fromIndex: 0 | 1,
+      toIndex: 0 | 1,
+      explicitStep?: number
+    ) => {
       const outgoing = decks[fromIndex];
       const incoming = decks[toIndex];
+      const upcomingStep =
+        explicitStep !== undefined
+          ? explicitStep
+          : resolveNextStageStep(
+              stageStepRef.current,
+              IDLE_VIDEO_PLAYLIST.length
+            );
+
+      if (explicitStep !== undefined) {
+        forcedNextStepRef.current = explicitStep;
+      }
 
       crossfadingRef.current = true;
       outgoing.style.zIndex = '1';
@@ -170,10 +289,64 @@ export function OfficeVideoStage({
       incoming.style.zIndex = '2';
       incoming.style.opacity = '0';
 
+      if (upcomingStep === -1) {
+        const shouldMute = userMutedRef.current;
+        incoming.muted = shouldMute;
+        incoming.volume = 1;
+        reportAudioState(shouldMute, false);
+      } else {
+        incoming.muted = true;
+      }
+
       if (incoming.readyState >= 1 && Math.abs(incoming.currentTime) > 0.04) {
         incoming.currentTime = 0;
       }
-      safePlay(incoming);
+      safePlay(incoming, upcomingStep === -1);
+    };
+
+    triggerReplayRef.current = () => {
+      const activeIdx = activeIndexRef.current;
+      const standbyIdx = getStandbyIndex(activeIdx);
+      const active = decks[activeIdx];
+      const standby = decks[standbyIdx];
+
+      // If the greeting speech clip is currently active, toggle mute/unmute
+      if (stageStepRef.current === -1 && !crossfadingRef.current) {
+        const nextMuted = !(active.muted || userMutedRef.current);
+        userMutedRef.current = nextMuted;
+        active.muted = nextMuted;
+        active.volume = 1;
+        if (active.paused) {
+          safePlay(active, false);
+        }
+        reportAudioState(nextMuted, false);
+        return;
+      }
+
+      // If currently unmuted & user explicitly clicks mute while crossfading into -1
+      if (
+        crossfadingRef.current &&
+        (forcedNextStepRef.current === -1 ||
+          resolveNextStageStep(
+            stageStepRef.current,
+            IDLE_VIDEO_PLAYLIST.length
+          ) === -1)
+      ) {
+        const nextMuted = !(standby.muted || userMutedRef.current);
+        userMutedRef.current = nextMuted;
+        standby.muted = nextMuted;
+        standby.volume = 1;
+        reportAudioState(nextMuted, false);
+        return;
+      }
+
+      // Otherwise replay the greeting speech video once with sound immediately
+      userMutedRef.current = false;
+      assignDeckSrc(standby, CLIP_GREETING_SPEECH);
+      if (standby.readyState >= 1) {
+        standby.currentTime = 0;
+      }
+      startCrossfade(activeIdx, standbyIdx, -1);
     };
 
     const tick = () => {
@@ -218,7 +391,7 @@ export function OfficeVideoStage({
         return;
       }
       if (index === activeIndexRef.current && decks[index].paused) {
-        safePlay(decks[index]);
+        safePlay(decks[index], stageStepRef.current === -1);
       }
     };
 
@@ -238,10 +411,22 @@ export function OfficeVideoStage({
       const standbyIdx = getStandbyIndex(index);
       const standby = decks[standbyIdx];
       if (!crossfadingRef.current) {
+        const upcomingStep = resolveNextStageStep(
+          stageStepRef.current,
+          IDLE_VIDEO_PLAYLIST.length
+        );
+        if (upcomingStep === -1) {
+          const shouldMute = userMutedRef.current;
+          standby.muted = shouldMute;
+          standby.volume = 1;
+          reportAudioState(shouldMute, false);
+        } else {
+          standby.muted = true;
+        }
         if (standby.readyState >= 1) {
           standby.currentTime = 0;
         }
-        safePlay(standby);
+        safePlay(standby, upcomingStep === -1);
         completeSwap(index, standbyIdx);
       }
     };
@@ -255,14 +440,36 @@ export function OfficeVideoStage({
       if (active.ended) {
         handleDeckEnded(activeIdx);
       } else if (active.paused) {
-        safePlay(active);
+        safePlay(active, stageStepRef.current === -1);
       }
     };
 
     const handleUserGestureUnlock = () => {
-      const active = decks[activeIndexRef.current];
+      const activeIdx = activeIndexRef.current;
+      const active = decks[activeIdx];
+      const standby = decks[getStandbyIndex(activeIdx)];
+
+      if (!userMutedRef.current && audioBlockedRef.current) {
+        if (stageStepRef.current === -1) {
+          active.muted = false;
+          active.volume = 1;
+          reportAudioState(false, false);
+        } else if (
+          crossfadingRef.current &&
+          (forcedNextStepRef.current === -1 ||
+            resolveNextStageStep(
+              stageStepRef.current,
+              IDLE_VIDEO_PLAYLIST.length
+            ) === -1)
+        ) {
+          standby.muted = false;
+          standby.volume = 1;
+          reportAudioState(false, false);
+        }
+      }
+
       if (active.paused) {
-        safePlay(active);
+        safePlay(active, stageStepRef.current === -1);
       }
     };
 
@@ -288,6 +495,7 @@ export function OfficeVideoStage({
 
     return () => {
       disposed = true;
+      triggerReplayRef.current = null;
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
       }
@@ -307,7 +515,7 @@ export function OfficeVideoStage({
 
   const activeSrc = resolveStageStepSrc(
     stageStep,
-    CLIP_ENTRY_SIT,
+    INTRO_VIDEO_CLIPS,
     IDLE_VIDEO_PLAYLIST
   );
 
@@ -336,8 +544,6 @@ export function OfficeVideoStage({
       >
         <video
           ref={videoARef}
-          src={autostart ? CLIP_BREATHING : CLIP_ENTRY_SIT}
-          muted
           playsInline
           preload="auto"
           aria-hidden="true"
@@ -345,8 +551,6 @@ export function OfficeVideoStage({
         />
         <video
           ref={videoBRef}
-          src={CLIP_BREATHING}
-          muted
           playsInline
           preload="auto"
           aria-hidden="true"
@@ -377,4 +581,4 @@ export function OfficeVideoStage({
       />
     </div>
   );
-}
+});

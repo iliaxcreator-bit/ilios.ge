@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { OfficeVideoStage } from './components/OfficeVideoStage';
+import { Volume2, VolumeX } from 'lucide-react';
+import {
+  OfficeVideoStage,
+  type OfficeVideoStageHandle,
+} from './components/OfficeVideoStage';
 import { LiquidInputBar } from './components/LiquidInputBar';
 import { ChatThread } from './components/ChatThread';
 import { BrandLogo } from './components/BrandLogo';
@@ -43,7 +47,12 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [portfolioItem, setPortfolioItem] = useState<PortfolioVideoItem | null>(null);
+  const [audioState, setAudioState] = useState<{ isMuted: boolean; isBlocked: boolean }>({
+    isMuted: false,
+    isBlocked: false,
+  });
 
+  const videoStageRef = useRef<OfficeVideoStageHandle | null>(null);
   const lastUserPromptRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -214,42 +223,74 @@ export default function App() {
       className="relative h-dvh w-screen overflow-hidden select-none"
     >
       <OfficeVideoStage
+        ref={videoStageRef}
         autostart={autostart}
         altText={copy.officeAlt}
         onPhaseChange={setPhase}
+        onAudioStateChange={setAudioState}
       />
 
-      {/* Top architectural bar: Brand emblem left, subtle 3-language switcher right */}
+      {/* Top architectural bar: Brand emblem left, sound & subtle 3-language switcher right */}
       <header className="pointer-events-none relative z-30 flex items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
         <div className="pointer-events-auto">
           <BrandLogo isStreaming={isStreaming} altText={copy.logoAlt} />
         </div>
 
-        <div
-          role="group"
-          aria-label={copy.languageSwitchLabel}
-          className="pointer-events-auto inline-flex items-center gap-0.5 rounded-xl border border-white/14 bg-[#0A0F1A]/68 p-1 backdrop-blur-xl shadow-[0_10px_28px_-10px_rgba(2,4,10,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]"
-        >
-          {LOCALE_OPTIONS.map((option) => {
-            const isSelected = option.id === locale;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                aria-label={option.ariaLabel}
-                aria-pressed={isSelected}
-                data-locale-option={option.id}
-                onClick={() => setLocale(option.id)}
-                className={`h-7.5 min-w-[34px] rounded-lg px-2 text-[11.5px] font-semibold tracking-[0.06em] transition-all duration-200 focus-visible:outline-2 focus-visible:outline-amber-300 ${
-                  isSelected
-                    ? 'bg-amber-400/18 text-amber-200 border border-amber-300/35 shadow-[0_0_16px_-6px_rgba(251,191,36,0.55)]'
-                    : 'text-[#94A3B8] border border-transparent hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => videoStageRef.current?.toggleGreetingAudio()}
+            aria-label={
+              audioState.isMuted || audioState.isBlocked
+                ? copy.audioUnmuteAriaLabel
+                : copy.audioMuteAriaLabel
+            }
+            title={
+              audioState.isMuted || audioState.isBlocked
+                ? copy.audioUnmuteAriaLabel
+                : copy.audioMuteAriaLabel
+            }
+            className={`inline-flex h-9.5 w-9.5 items-center justify-center rounded-xl border backdrop-blur-xl transition-all duration-200 focus-visible:outline-2 focus-visible:outline-amber-300 shadow-[0_10px_28px_-10px_rgba(2,4,10,0.85),inset_0_1px_0_rgba(255,255,255,0.14)] ${
+              audioState.isBlocked
+                ? 'border-amber-300/45 bg-amber-400/16 text-amber-200 hover:bg-amber-400/24'
+                : audioState.isMuted
+                  ? 'border-white/14 bg-[#0A0F1A]/68 text-[#94A3B8] hover:text-white hover:bg-white/[0.08]'
+                  : 'border-white/14 bg-[#0A0F1A]/68 text-amber-200 hover:text-white hover:bg-white/[0.08]'
+            }`}
+          >
+            {audioState.isMuted || audioState.isBlocked ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+          </button>
+
+          <div
+            role="group"
+            aria-label={copy.languageSwitchLabel}
+            className="inline-flex items-center gap-0.5 rounded-xl border border-white/14 bg-[#0A0F1A]/68 p-1 backdrop-blur-xl shadow-[0_10px_28px_-10px_rgba(2,4,10,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]"
+          >
+            {LOCALE_OPTIONS.map((option) => {
+              const isSelected = option.id === locale;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-label={option.ariaLabel}
+                  aria-pressed={isSelected}
+                  data-locale-option={option.id}
+                  onClick={() => setLocale(option.id)}
+                  className={`h-7.5 min-w-[34px] rounded-lg px-2 text-[11.5px] font-semibold tracking-[0.06em] transition-all duration-200 focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                    isSelected
+                      ? 'bg-amber-400/18 text-amber-200 border border-amber-300/35 shadow-[0_0_16px_-6px_rgba(251,191,36,0.55)]'
+                      : 'text-[#94A3B8] border border-transparent hover:text-white hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
